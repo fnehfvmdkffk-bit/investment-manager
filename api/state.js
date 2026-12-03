@@ -6,6 +6,9 @@ function ok(req){const p=pw();if(!p)return false;const c=String(req.headers.cook
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  if(!ok(req))return res.status(401).json({error:'unauthorized'});
+ // Renew the existing session only after validating it. The cookie remains
+ // HttpOnly and is never exposed to page scripts or written to localStorage.
+ res.setHeader('Set-Cookie','im_session='+session(pw())+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=7776000');
  if(req.method==='GET'){
   try{const r=await get('investment-data.json',{access:'private'});if(!r||r.statusCode!==200)return res.status(200).json({trades:[],dividends:[],prices:{}});const t=await new Response(r.stream).text();return res.status(200).json(JSON.parse(t))}
   catch(e){return res.status(200).json({trades:[],dividends:[],prices:{}})}

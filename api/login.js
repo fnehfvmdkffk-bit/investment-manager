@@ -7,6 +7,6 @@ export default async function handler(req,res){
  if(!p) return res.status(500).json({error:'config'});
  const a=Buffer.from(supplied), b=Buffer.from(p);
  if(a.length!==b.length || !crypto.timingSafeEqual(a,b)) return res.status(401).json({error:'invalid'});
- res.setHeader('Set-Cookie','im_session='+session(p)+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000');
+ res.setHeader('Set-Cookie','im_session='+session(p)+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=7776000');
  return res.status(200).json({ok:true});
 }
