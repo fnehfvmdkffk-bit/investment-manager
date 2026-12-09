@@ -23,3 +23,11 @@ test('rejects stale, future, wrong-product and unverified snapshots',()=>{
   {...entry,records:[{...entry.records[0],sourceUrl:'https://kbam.co.kr.evil.test/846'}]}
  ])assert.equal(normalizeOfficialCache(e,'RISE','490590',now),null);
 });
+test('SOL official responses from either official domain can be reused after a connection failure',()=>{
+ const base={brand:'SOL',code:'494210',officialVerified:true,verifiedAt:new Date(now).toISOString(),records:[{
+  recordDate:'2026-10-30',payDate:'2026-11-02',unit:103,sourceUrl:'https://www.soletf.com/api/etf/pds/dividend/211064',officialVerified:true
+ }]};
+ assert.equal(normalizeOfficialCache(base,'SOL','494210',now).records[0].unit,103);
+ assert.ok(normalizeOfficialCache({...base,records:[{...base.records[0],sourceUrl:'https://www.soletf.co.kr/api/etf/pds/dividend/211064'}]},'SOL','494210',now));
+ assert.equal(normalizeOfficialCache({...base,records:[{...base.records[0],sourceUrl:'https://soletf.com.evil.test/api/etf/pds/dividend/211064'}]},'SOL','494210',now),null);
+});

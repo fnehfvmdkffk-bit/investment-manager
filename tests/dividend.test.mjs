@@ -26,10 +26,10 @@ test('historical-only products are not queried and existing records remain',asyn
 test('normalized aliases of a product are queried once per account',async()=>{const c=context();const calls=source(c);c.BASE_HOLDINGS.A.push({'상품명':'E TF','수량':20,'평단가':10});await c.refreshAllDividends();assert.equal(calls(),1);assert.equal(c.USER_DIVS.length,1);assert.equal(c.USER_DIVS[0].qty,120)});
 test('a source failure never erases a saved dividend or writes empty state',async()=>{const c=context();const existing={id:1,account:'A',product:'ETF',baseDate:'2026-09-15',unit:40,qty:100};c.USER_DIVS=[existing];c.fetch=async()=>{throw Error('timeout')};let writes=0;c.saveServerState=async()=>{writes++};const r=await c.refreshAllDividends();assert.equal(c.USER_DIVS[0],existing);assert.equal(r.failed,1);assert.equal(writes,0)});
 test('verified cached response imports idempotently and shows verification time separately from failures',async()=>{
- const c=context();c.fetch=async()=>({ok:true,json:async()=>({records:[row],source:'RISE official notices (verified cache)',cached:true,verifiedAt:'2026-11-02T12:22:17.648Z'})});
+ const c=context();c.fetch=async()=>({ok:true,json:async()=>({records:[row],source:'RISE official notices (verified cache)',cached:true,cacheReason:'official_source_temporarily_unavailable',verifiedAt:'2026-11-02T12:22:17.648Z'})});
  await c.refreshAllDividends();const r=await c.refreshAllDividends();
  assert.equal(c.USER_DIVS.length,1);assert.equal(r.failed,0);
  const detail=c.document.getElementById('dividendFailureDetail');
- assert.match(detail.textContent,/공식 검증자료 사용/);assert.match(detail.textContent,/21:22/);
+ assert.match(detail.textContent,/최신 공식 조회 지연 · 이전 검증자료 사용/);assert.match(detail.textContent,/21:22/);
  assert.doesNotMatch(detail.textContent,/배당 조회 실패/);assert.equal(detail.hidden,false);
 });

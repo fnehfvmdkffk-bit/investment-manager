@@ -359,7 +359,7 @@ async function refreshAllDividends(rebuild=false){
    try{
     const result=responses.get(keyFor(product));if(result?.error)throw Error(result.error);
     const d=result.data;
-    if(d.cached)cachedItems.push(a+' · '+h['상품명']+' (공식 자료 검증: '+new Date(d.verifiedAt||d.checkedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})+')');
+    if(d.cacheReason==='official_source_temporarily_unavailable')cachedItems.push(a+' · '+h['상품명']+' (이전 공식 자료 검증: '+new Date(d.verifiedAt||d.checkedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})+')');
     for(const x of (d.estimates||[])){
      const qty=x.recordDate?dividendEntitlementState(a,product,x.recordDate).qty:null;
      estimateRows.push({
@@ -399,9 +399,9 @@ async function refreshAllDividends(rebuild=false){
  if(added||updated){localStorage.setItem(DIV_STORE_KEY,JSON.stringify(USER_DIVS));await saveServerState()}
  render();
  const st=document.getElementById('syncStatus');
- st.textContent=(added?'신규 배당 '+added+'건 자동 추가':'신규 배당 없음')+(updated?' · 배당정보 갱신 '+updated+'건':'')+(failed?' · 조회 실패 '+failed+'종목':'')+(cachedItems.length?' · 공식 검증자료 사용 '+cachedItems.length+'건':'');
+ st.textContent=(added?'신규 배당 '+added+'건 자동 추가':'신규 배당 없음')+(updated?' · 배당정보 갱신 '+updated+'건':'')+(failed?' · 조회 실패 '+failed+'종목':'')+(cachedItems.length?' · 최신 공식 조회 지연 '+cachedItems.length+'건':'');
  st.classList.remove('auth-hidden');setTimeout(()=>st.classList.add('auth-hidden'),5000);
- const detail=document.getElementById('dividendFailureDetail');if(detail){const sections=[];if(failedItems.length)sections.push('배당 조회 실패 내역 ('+failedItems.length+'건)\n'+failedItems.map((x,i)=>(i+1)+'. '+x).join('\n'));if(cachedItems.length)sections.push('공식 검증자료 사용 ('+cachedItems.length+'건)\n'+cachedItems.join('\n'));detail.hidden=!sections.length;detail.textContent=sections.join('\n\n');detail.style.color=failedItems.length?'#b42318':'#475569';}
+ const detail=document.getElementById('dividendFailureDetail');if(detail){const sections=[];if(failedItems.length)sections.push('배당 조회 실패 내역 ('+failedItems.length+'건)\n'+failedItems.map((x,i)=>(i+1)+'. '+x).join('\n'));if(cachedItems.length)sections.push('최신 공식 조회 지연 · 이전 검증자료 사용 ('+cachedItems.length+'건)\n'+cachedItems.join('\n'));detail.hidden=!sections.length;detail.textContent=sections.join('\n\n');detail.style.color=failedItems.length?'#b42318':'#475569';}
  const estimates=document.getElementById('dividendEstimates');
  if(estimates){
   estimates.hidden=!estimateRows.length;

@@ -58,3 +58,14 @@ test('a stalled RISE notice returns verified history before the browser times ou
  assert.equal(c.res.body.checkedAt,cached.verifiedAt);
  assert.equal(c.writes.length,0);
 });
+test('a SOL connection outage returns verified SOL history with its original verification time',async()=>{
+ const saved={...cached,source:'SOL official distribution history',verifiedAt:'2026-12-01T08:00:00.000Z'};
+ const ctx=vm.createContext({resolveCode:async()=> '494210',providers:{SOL:async()=>{throw Error('upstream_timeout')}},calendar:async()=>{throw Error('fallback unavailable')},readOfficialCache:async()=>saved,writeOfficialCache:async()=>{throw Error('should not rewrite cache')}});
+ vm.runInContext(source,ctx);
+ const res={setHeader(){},status(s){this.statusCode=s;return this},json(body){this.body=body;return this}};
+ await ctx.handler({method:'GET',query:{name:'SOL 미국500 타켓데일리커버드콜액티브'}},res);
+ assert.equal(res.statusCode,200);
+ assert.equal(res.body.cacheReason,'official_source_temporarily_unavailable');
+ assert.equal(res.body.checkedAt,saved.verifiedAt);
+ assert.equal(res.body.officialError,'upstream_timeout');
+});
