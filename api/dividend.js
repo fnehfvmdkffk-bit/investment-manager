@@ -1,5 +1,5 @@
 import {resolveCode} from '../lib/etf-codes.js';
-import {providers,calendar} from '../lib/dividend-sources.js';
+import {providers,calendar,validRecords} from '../lib/dividend-sources.js';
 import {readOfficialCache,writeOfficialCache} from '../lib/source-cache.js';
 // Leave enough time to return verified history before the browser aborts.
 async function lookupRiseWithDeadline(lookup, timeoutMs){
@@ -44,8 +44,11 @@ export default async function handler(req,res){
      : lookup());
     if(result.records.length||result.estimates?.length){
      const checkedAt=new Date().toISOString();
-     if(result.records.length)await writeOfficialCache(brand,code,result,checkedAt);
-     return respond({...result,records:result.records.length?result.records:cached?.records||[],checkedAt});
+     // The notice listing covers recent announcements, not the entire history.
+     // A new verified notice must not remove earlier verified payments.
+     const records=result.records.length?validRecords([...result.records,...(cached?.records||[])]):cached?.records||[];
+     if(result.records.length)await writeOfficialCache(brand,code,{...result,records},checkedAt);
+     return respond({...result,records,checkedAt});
     }
     officialError='official_records_empty';
    }catch(e){officialError=String(e.message||'official_source_unavailable')}
