@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
-import { mergeById } from '../lib/server-state.js';
+import { includeDirectTrades, mergeById, tradeFingerprint } from '../lib/server-state.js';
 
 const source = readFileSync(new URL('../api/trades.js', import.meta.url), 'utf8')
   .replace(/^import .*;\n/gm, '').replace('export default async function handler', 'async function handler');
@@ -53,6 +53,15 @@ test('stale app state merges direct trades and cannot restore a deleted trade', 
   assert.deepEqual(mergeById(result, [existing], [existing.id]), [direct]);
 });
 
+test('Global Config trade appears once and an explicit cancellation stays hidden', () => {
+  const direct = { ...existing, id: 202, product: 'ETF2' };
+  const state = { trades: [existing], dividends: [], deletedTradeIds: [] };
+  assert.deepEqual(includeDirectTrades(state, [direct, direct]).trades, [existing, direct]);
+  assert.deepEqual(includeDirectTrades({ ...state, trades: [existing, direct] }, [direct]).trades, [existing, direct]);
+  assert.deepEqual(includeDirectTrades({ ...state, deletedTradeIds: [202] }, [direct]).trades, [existing]);
+  assert.deepEqual(includeDirectTrades({ ...state, deletedTradeFingerprints: [tradeFingerprint(direct)] }, [{ ...direct, id: 303 }]).trades, [existing]);
+});
+
 test('a stale UI save keeps a direct trade and persists explicit deletion tombstones', async () => {
   const stateSource = readFileSync(new URL('../api/state.js', import.meta.url), 'utf8')
     .replace(/^import .*;\n/gm, '').replace('export default async function handler', 'async function handler');
@@ -60,7 +69,7 @@ test('a stale UI save keeps a direct trade and persists explicit deletion tombst
     dividends: [{ id: 1, product: 'DIV' }], prices: { ETF: 100 }, capital: {}, codes: {} };
   const context = vm.createContext({
     crypto, process: { env: { APP_PASSWORD: 'test' } }, console,
-    authenticated: () => true, mergeById,
+    authenticated: () => true, mergeById, tradeFingerprint,
     updateState: async change => { const result = change(state); state = result.data; return { data: state }; },
   });
   vm.runInContext(stateSource, context);
