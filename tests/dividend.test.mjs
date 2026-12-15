@@ -6,7 +6,7 @@ const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const extract=name=>html.slice(html.indexOf('function '+name+'('),html.indexOf('\n}',html.indexOf('function '+name+'('))+2);
 function context(){
  const elements=new Map();
- const ctx=vm.createContext({DIV_STORE_KEY:'test',BASE_HOLDINGS:{A:[{'상품명':'ETF','수량':100,'평단가':10}]},TRADES:[],USER_DIVS:[],DATA:{A:{rows:[]}},names:['A'],holdingNameKey:s=>String(s).replace(/\s/g,''),holdingStockCode:()=> '123456',productsFor:()=>['ETF'],prevTradingDay:d=>d,AbortSignal,Date,Map,Set,Number,String,Array,localStorage:{setItem(){}},saveServerState:async()=>{},render(){},setTimeout(){},document:{getElementById:id=>{if(!elements.has(id))elements.set(id,{textContent:'',style:{},classList:{add(){},remove(){}}});return elements.get(id)}}});
+ const ctx=vm.createContext({DIV_STORE_KEY:'test',PENDING_SYNC_KEY:'pending',BASE_HOLDINGS:{A:[{'상품명':'ETF','수량':100,'평단가':10}]},TRADES:[],USER_DIVS:[],DATA:{A:{rows:[]}},names:['A'],holdingNameKey:s=>String(s).replace(/\s/g,''),holdingStockCode:()=> '123456',productsFor:()=>['ETF'],prevTradingDay:d=>d,AbortSignal,Date,Map,Set,Number,String,Array,fmt:v=>String(v),dividendTable:()=>'',localStorage:{setItem(){},getItem(){return null}},saveServerState:async()=>{},render(){},setTimeout(){},document:{getElementById:id=>{if(!elements.has(id))elements.set(id,{textContent:'',style:{},classList:{add(){},remove(){}}});return elements.get(id)}}});
  ctx.calculatedHoldings=a=>(ctx.BASE_HOLDINGS[a]||[]).map(h=>({...h,'수량':ctx.holdingStateAtDate(a,h['상품명'],'2099-01-01').qty}));
  vm.runInContext(html.match(/const KRX_HOLIDAYS=[^\n]+/)[0]+'\n'+html.match(/function prevTradingDay[^\n]+/)[0]+'\n'+html.match(/function dividendProductKey[^\n]+/)[0]+'\n'+extract('dividendTargets')+'\n'+html.match(/function dividendEntitlementState[^\n]+/)[0]+'\n'+extract('holdingQtyOnDate')+'\n'+html.match(/function holdingStateAtDate[^\n]+/)[0]+'\n'+'async '+extract('refreshAllDividends'),ctx);return ctx;
 }
@@ -32,4 +32,11 @@ test('verified cached response imports idempotently and shows verification time 
  const detail=c.document.getElementById('dividendFailureDetail');
  assert.match(detail.textContent,/최신 공식 조회 지연 · 이전 검증자료 사용/);assert.match(detail.textContent,/21:22/);
  assert.doesNotMatch(detail.textContent,/배당 조회 실패/);assert.equal(detail.hidden,false);
+});
+test('estimated payment total sums only known amounts across accounts',async()=>{
+ const c=context();c.names=['A','B'];c.BASE_HOLDINGS.B=[{'상품명':'ETF','수량':20}];c.DATA.B={rows:[]};
+ c.fetch=async()=>({ok:true,json:async()=>({records:[],estimates:[{status:'estimated',recordDate:'2026-12-15',payDate:'2026-12-17',unit:94}]})});
+ await c.refreshAllDividends();
+ assert.equal(c.document.getElementById('dividendEstimateTotal').textContent,'11280원');
+ assert.equal(c.document.getElementById('dividendEstimates').hidden,false);
 });

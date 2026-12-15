@@ -8,12 +8,13 @@
 .cards.summary5{grid-template-columns:repeat(3,1fr)}.profit-pos{color:#b42318!important}.profit-neg{color:#175cd3!important}.account-summary{margin:14px 0 20px}.account-summary .tablebox{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}.account-summary .tablebox table{width:max-content;min-width:100%;table-layout:auto}.account-summary .tablebox th,.account-summary .tablebox td{padding-left:7px;padding-right:7px;white-space:nowrap;text-align:center!important}@media(max-width:1100px){.cards.summary5{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.cards.summary5 .card{min-width:0;padding:10px 7px}.cards.summary5 .label{font-size:clamp(10px,2.6vw,13px);overflow-wrap:anywhere;word-break:keep-all}.cards.summary5 .value{font-size:clamp(12px,3.2vw,22px);overflow-wrap:anywhere;letter-spacing:-.5px}}@media(max-width:800px){.cards.summary5{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:950px){.trade-form{grid-template-columns:1fr 1fr}.trade-form .product{grid-column:1/-1}}@media(max-width:800px){.cards,.grid2{grid-template-columns:1fr}.wrap{padding:14px}}
 
 .auth-overlay{position:fixed;inset:0;background:#f5f7fb;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px}.auth-box{width:min(420px,100%);background:#fff;border:1px solid var(--line);border-radius:16px;padding:26px;box-shadow:0 12px 35px #00000012}.auth-box h2{margin:0 0 8px}.auth-box p{color:var(--muted);font-size:13px;margin:0 0 18px}.auth-box input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;margin-bottom:10px}.auth-error{color:#b42318;font-size:13px;min-height:20px}.auth-hidden{display:none!important}.sync-status{position:fixed;right:14px;bottom:14px;background:#101828;color:#fff;padding:8px 11px;border-radius:9px;font-size:12px;z-index:100;opacity:.9}
+.estimate-heading{display:flex;align-items:baseline;justify-content:space-between;gap:16px}.estimate-heading h2{margin:0}.estimate-total{color:#2563eb;font-size:clamp(24px,3vw,36px);font-weight:800;white-space:nowrap;text-align:right}
 </style><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/app-icon.svg" type="image/svg+xml"><meta name="theme-color" content="#2563eb"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="투자관리"></head><body><div id="authOverlay" class="auth-overlay"><div class="auth-box"><h2>투자관리 로그인</h2><p>등록한 비밀번호로 로그인하면 PC와 휴대폰에서 같은 데이터를 사용합니다.</p><input id="loginPassword" type="password" placeholder="비밀번호" autocomplete="current-password"><button class="primary" style="width:100%" onclick="loginApp()">로그인</button><div id="loginError" class="auth-error"></div></div></div><div id="syncStatus" class="sync-status auth-hidden">동기화됨</div><header><h1>투자관리</h1><nav class="topnav"><a class="active" href="/">투자관리</a><a href="/analysis.html">분석</a></nav></header><main class="wrap">
 <div class="cards summary5"><div class="card"><div class="label">총 투자금</div><div class="value" id="summaryCapital">-</div></div><div class="card"><div class="label">총 매수금액</div><div class="value" id="summaryAmount">-</div></div><div class="card"><div class="label">총 평가금액</div><div class="value" id="summaryValue">-</div></div><div class="card"><div class="label">평가손익</div><div class="value" id="summaryEvalProfit">-</div></div><div class="card"><div class="label">배당금</div><div class="value" id="summaryDividend">-</div></div><div class="card"><div class="label">투자금 대비 수익금</div><div class="value" id="summaryProfit">-</div></div><div class="card"><div class="label">수익률</div><div class="value" id="summaryEvalRate">-</div></div><div class="card"><div class="label">배당포함 수익률</div><div class="value" id="summaryDividendRate">-</div></div><div class="card"><div class="label">투자금 대비 수익률</div><div class="value" id="summaryRate">-</div></div></div><div class="card account-summary"><h2>계좌별 수익률 비교</h2><div id="accountComparison"></div></div>
 <div class="tabs" id="tabs"></div>
 <div class="refresh-actions"><button class="primary" onclick="refreshAllPrices()">현재가격 자동조회</button><button class="primary" id="dividendRefreshButton" onclick="manualDividendRefresh()">배당 자동조회</button><span id="priceUpdateNote" class="note"></span></div><div id="dividendFailureDetail" class="note" hidden style="white-space:pre-line;color:#b42318;margin:8px 0"></div>
 <section class="card section" id="dividendEstimates" hidden>
-<h2>예상 분배금 · 지급 예정</h2>
+<div class="estimate-heading"><h2>예상 분배금 · 지급 예정</h2><strong id="dividendEstimateTotal" class="estimate-total"></strong></div>
 <p class="note">운용사 공지 기준이며, 확정 배당 합계에는 포함되지 않습니다.</p>
 <div id="dividendEstimateRows"></div>
 </section>
@@ -86,7 +87,9 @@ async function importOct19Trades(){
  await saveServerState();render();
  alert('매수 '+pending.length+'건을 반영했습니다. 동기화 상태를 확인해 주세요.');
 }
-const pendingTradeDeletions=new Set(),pendingDividendDeletions=new Set();
+const PENDING_SYNC_KEY='investment_pending_sync_v1';
+let initialPendingSync=null;try{initialPendingSync=JSON.parse(localStorage.getItem(PENDING_SYNC_KEY)||'null')}catch(e){}
+const pendingTradeDeletions=new Set(initialPendingSync?.deletedTradeIds||[]),pendingDividendDeletions=new Set(initialPendingSync?.deletedDividendIds||[]);
 function deleteTrade(id){pendingTradeDeletions.add(id);TRADES=TRADES.filter(t=>t.id!==id);saveServerState();render()}
 
 
@@ -400,7 +403,8 @@ async function refreshAllDividends(rebuild=false){
  render();
  const st=document.getElementById('syncStatus');
  st.textContent=(added?'신규 배당 '+added+'건 자동 추가':'신규 배당 없음')+(updated?' · 배당정보 갱신 '+updated+'건':'')+(failed?' · 조회 실패 '+failed+'종목':'')+(cachedItems.length?' · 최신 공식 조회 지연 '+cachedItems.length+'건':'');
- st.classList.remove('auth-hidden');setTimeout(()=>st.classList.add('auth-hidden'),5000);
+ if(localStorage.getItem(PENDING_SYNC_KEY))st.textContent+=' · 동기화 실패 · 눌러서 재시도';
+ st.classList.remove('auth-hidden');setTimeout(()=>{if(!localStorage.getItem(PENDING_SYNC_KEY))st.classList.add('auth-hidden')},5000);
  const detail=document.getElementById('dividendFailureDetail');if(detail){const sections=[];if(failedItems.length)sections.push('배당 조회 실패 내역 ('+failedItems.length+'건)\n'+failedItems.map((x,i)=>(i+1)+'. '+x).join('\n'));if(cachedItems.length)sections.push('최신 공식 조회 지연 · 이전 검증자료 사용 ('+cachedItems.length+'건)\n'+cachedItems.join('\n'));detail.hidden=!sections.length;detail.textContent=sections.join('\n\n');detail.style.color=failedItems.length?'#b42318':'#475569';}
  const estimates=document.getElementById('dividendEstimates');
  if(estimates){
@@ -408,6 +412,7 @@ async function refreshAllDividends(rebuild=false){
   if(estimateRows.length){
    estimateRows.sort((a,b)=>String(a['기준일']).localeCompare(String(b['기준일'])));
    document.getElementById('dividendEstimateRows').innerHTML=dividendTable(estimateRows,Object.keys(estimateRows[0]));
+   document.getElementById('dividendEstimateTotal').textContent=fmt(estimateRows.reduce((sum,row)=>sum+(typeof row['예상 배당금(원)']==='number'?row['예상 배당금(원)']:0),0))+'원';
   }
  }
  return {added,updated,checked,failed,failedItems};
@@ -421,19 +426,37 @@ document.getElementById('divPayDate').value=new Date().toISOString().slice(0,10)
 document.getElementById('divBaseDate').addEventListener('change',updateDividendQty);
 document.getElementById('divProduct').addEventListener('change',()=>{updateDividendQty();updateOfficialHint();});
 
-async function saveServerState(){
+let syncQueue=Promise.resolve(),syncRevision=0;
+function saveServerState(){
   const st=document.getElementById('syncStatus');
-  try{
+  const revision=++syncRevision;
+  const snapshot=JSON.parse(JSON.stringify({trades:TRADES,dividends:USER_DIVS,prices:PRICES,capital:CAPITAL,codes:MANUAL_CODES,
+    deletedTradeIds:[...pendingTradeDeletions],deletedDividendIds:[...pendingDividendDeletions]}));
+  // Keep the pending operation before contacting the server. Reloads and 409s must not erase it.
+  localStorage.setItem(PENDING_SYNC_KEY,JSON.stringify(snapshot));
+  localStorage.setItem(STORE_KEY,JSON.stringify(TRADES));
+  localStorage.setItem(DIV_STORE_KEY,JSON.stringify(USER_DIVS));
+  syncQueue=syncQueue.catch(()=>{}).then(async()=>{
+   try{
     st.textContent='저장 중...';st.classList.remove('auth-hidden');
-    const deletedTradeIds=[...pendingTradeDeletions],deletedDividendIds=[...pendingDividendDeletions];
-    const r=await fetch('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({trades:TRADES,dividends:USER_DIVS,prices:PRICES,capital:CAPITAL,codes:MANUAL_CODES,deletedTradeIds,deletedDividendIds})});
+    const r=await fetch('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(snapshot)});
     if(r.status===401){showLogin();return}
     if(!r.ok)throw new Error('save failed');
-    deletedTradeIds.forEach(id=>pendingTradeDeletions.delete(id));deletedDividendIds.forEach(id=>pendingDividendDeletions.delete(id));
-    localStorage.setItem(STORE_KEY,JSON.stringify(TRADES));localStorage.setItem(DIV_STORE_KEY,JSON.stringify(USER_DIVS));localStorage.setItem(PRICE_STORE_KEY,JSON.stringify(PRICES));localStorage.setItem(CAPITAL_STORE_KEY,JSON.stringify(CAPITAL));
-    st.textContent='동기화됨';setTimeout(()=>st.classList.add('auth-hidden'),1500);
-  }catch(e){st.textContent='동기화 실패';st.classList.remove('auth-hidden')}
+    const saved=await r.json();
+    if(revision===syncRevision){
+     TRADES=saved.trades;USER_DIVS=saved.dividends;
+     snapshot.deletedTradeIds.forEach(id=>pendingTradeDeletions.delete(id));
+     snapshot.deletedDividendIds.forEach(id=>pendingDividendDeletions.delete(id));
+     localStorage.removeItem(PENDING_SYNC_KEY);
+     localStorage.setItem(STORE_KEY,JSON.stringify(TRADES));localStorage.setItem(DIV_STORE_KEY,JSON.stringify(USER_DIVS));
+     localStorage.setItem(PRICE_STORE_KEY,JSON.stringify(PRICES));localStorage.setItem(CAPITAL_STORE_KEY,JSON.stringify(CAPITAL));
+     render();st.textContent='동기화됨';setTimeout(()=>st.classList.add('auth-hidden'),1500);
+    }
+   }catch(e){if(revision===syncRevision){st.textContent='동기화 실패 · 눌러서 재시도';st.classList.remove('auth-hidden')}}
+  });
+  return syncQueue;
 }
+document.getElementById('syncStatus').addEventListener('click',()=>{if(localStorage.getItem(PENDING_SYNC_KEY))saveServerState()});
 function showLogin(){document.getElementById('authOverlay').classList.remove('auth-hidden');setTimeout(()=>document.getElementById('loginPassword').focus(),50)}
 function hideLogin(){document.getElementById('authOverlay').classList.add('auth-hidden')}
 async function loginApp(){
@@ -445,7 +468,15 @@ async function loadServerState(){
   try{const r=await fetch('/api/state',{cache:'no-store'});if(r.status===401){showLogin();return}if(!r.ok)throw new Error('load failed');const data=await r.json();
     const serverTrades=Array.isArray(data.trades)?data.trades:[],serverDivs=Array.isArray(data.dividends)?data.dividends:[],serverPrices=data.prices&&typeof data.prices==='object'?data.prices:{},serverCapital=data.capital&&typeof data.capital==='object'?data.capital:null,serverCodes=data.codes&&typeof data.codes==='object'?data.codes:{};
     const localTrades=TRADES,localDivs=USER_DIVS;
-    if(serverTrades.length===0&&serverDivs.length===0&&Object.keys(serverPrices).length===0&&(localTrades.length||localDivs.length||Object.keys(PRICES).length)){TRADES=localTrades;USER_DIVS=localDivs;await saveServerState()}else{TRADES=serverTrades;USER_DIVS=serverDivs;PRICES=serverPrices;MANUAL_CODES=serverCodes;if(serverCapital)CAPITAL={...DEFAULT_CAPITAL,...serverCapital};localStorage.setItem(CAPITAL_STORE_KEY,JSON.stringify(CAPITAL));localStorage.setItem(STORE_KEY,JSON.stringify(TRADES));localStorage.setItem(DIV_STORE_KEY,JSON.stringify(USER_DIVS));localStorage.setItem(PRICE_STORE_KEY,JSON.stringify(PRICES));localStorage.setItem(CODE_STORE_KEY,JSON.stringify(MANUAL_CODES))}
+    let pendingSync=null;try{pendingSync=JSON.parse(localStorage.getItem(PENDING_SYNC_KEY)||'null')}catch(e){}
+    if(pendingSync){
+      const removedTrades=new Set([...(data.deletedTradeIds||[]),...pendingTradeDeletions].map(String)),removedDivs=new Set([...(data.deletedDividendIds||[]),...pendingDividendDeletions].map(String));
+      const merge=(server,local,removed)=>[...new Map([...server,...local].filter(row=>!removed.has(String(row.id))).map(row=>[String(row.id),row])).values()];
+      TRADES=merge(serverTrades,pendingSync.trades||localTrades,removedTrades);USER_DIVS=merge(serverDivs,pendingSync.dividends||localDivs,removedDivs);
+      PRICES={...serverPrices,...pendingSync.prices};MANUAL_CODES={...serverCodes,...pendingSync.codes};
+      CAPITAL={...DEFAULT_CAPITAL,...serverCapital,...pendingSync.capital};
+      await saveServerState();
+    }else if(serverTrades.length===0&&serverDivs.length===0&&Object.keys(serverPrices).length===0&&(localTrades.length||localDivs.length||Object.keys(PRICES).length)){TRADES=localTrades;USER_DIVS=localDivs;await saveServerState()}else{TRADES=serverTrades;USER_DIVS=serverDivs;PRICES=serverPrices;MANUAL_CODES=serverCodes;if(serverCapital)CAPITAL={...DEFAULT_CAPITAL,...serverCapital};localStorage.setItem(CAPITAL_STORE_KEY,JSON.stringify(CAPITAL));localStorage.setItem(STORE_KEY,JSON.stringify(TRADES));localStorage.setItem(DIV_STORE_KEY,JSON.stringify(USER_DIVS));localStorage.setItem(PRICE_STORE_KEY,JSON.stringify(PRICES));localStorage.setItem(CODE_STORE_KEY,JSON.stringify(MANUAL_CODES))}
     hideLogin();render();refreshAllAccountPrices().then(()=>refreshAllDividends(false));
   }catch(e){document.getElementById('loginError').textContent='데이터를 불러오지 못했습니다.';showLogin()}
 }
