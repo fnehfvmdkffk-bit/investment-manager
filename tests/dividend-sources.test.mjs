@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isoDate,validRecords,parseAce,parseSol,parsePlus,parseKodex,parseNotice,discoverNotices,rise} from '../lib/dividend-sources.js';
+import {isoDate,validRecords,parseAce,parseSol,parsePlus,parseKodex,parseNotice,discoverNotices,discoverKrxReceipts,parseKrxDistribution,rise} from '../lib/dividend-sources.js';
 import {KNOWN_CODES,nameKey,resolveCode} from '../lib/etf-codes.js';
 test('official parsers select gross distribution rather than taxable distribution',()=>{
  const ace=parseAce({dividendList:[{std_DT:'20261015',dividend_DT:'20261019',dividend_PRI:191,tax_PRI:149}]},'https://papi.aceetf.co.kr/example');
@@ -33,8 +33,15 @@ test('RISE does not request a numbered notice when the official listing is unava
  globalThis.fetch=async url=>{requested.push(String(url));throw Error('listing unavailable')};
  try{
   await assert.rejects(rise('490600'),/official_index_unavailable/);
-  assert.ok(requested.every(url=>url.endsWith('/notice')||url.endsWith('/category/1')));
+  assert.ok(!requested.some(url=>/kbam\.co\.kr\/support\/notice\/\d+/.test(url)));
  }finally{globalThis.fetch=original}
+});
+test('KIND disclosure matches the exact ETF ticker and both announced dates',()=>{
+ const list="<tr><td><a onclick=\"etfisusummary_open('49060'); return false;\" title='RISE 미국배당100데일리고정커버드콜'>ETF</a></td><td><a onclick=\"openDisclsViewer('20261211000673','')\">ETF이익금분배신고(분배금안내)(일괄공시)</a></td></tr>";
+ assert.deepEqual(discoverKrxReceipts(list,'490600'),['20261211000673']);
+ assert.deepEqual(discoverKrxReceipts(list,'490590'),[]);
+ const document='<title>:: 68659_ETF이익금분배 신고(분배금 안내)(일괄공시)</title><table><tr><td><span>KR7490600004</span></td><td>RISE 미국배당100</td><td>2026-12-15</td><td>2026-12-17</td><td>137</td></tr><tr><td>KR7490590007</td><td>RISE AI</td><td>2026-12-15</td><td>2026-12-17</td><td>228</td></tr></table>';
+ assert.deepEqual(parseKrxDistribution(document,'490600','https://kind.krx.co.kr/external/2026/12/11/123/456/68659.htm').map(x=>[x.recordDate,x.payDate,x.unit]),[['2026-12-15','2026-12-17',137]]);
 });
 test('RISE searches the official dividend notices and follows newly published IDs',async()=>{
  const original=globalThis.fetch,requested=[];

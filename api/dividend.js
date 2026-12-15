@@ -40,7 +40,7 @@ export default async function handler(req,res){
    try{
     const lookup=()=>providers[brand](code);
     const result=await (brand==='RISE'
-     ? lookupRiseWithDeadline(lookup,cached?18000:40000)
+     ? lookupRiseWithDeadline(lookup,40000)
      : lookup());
     if(result.records.length||result.estimates?.length){
      const checkedAt=new Date().toISOString();

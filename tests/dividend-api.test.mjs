@@ -56,7 +56,7 @@ test('an estimate without a confirmed history does not renew the official cache'
 
 test('a stalled RISE notice returns verified history before the browser times out',async()=>{
  const c=setup(cached,()=>new Promise(()=>{}),{
-  setTimeout(callback,ms){assert.equal(ms,18000);return setImmediate(callback)},
+  setTimeout(callback,ms){assert.equal(ms,40000);return setImmediate(callback)},
   clearTimeout:clearImmediate
  });
  await c.run();
