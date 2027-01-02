@@ -9,7 +9,7 @@
  </div>
  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px"><span id="refreshStatus" class="small" role="status">서버 데이터 확인 중…</span><button id="analysisRefresh" type="button" style="border:1px solid var(--line);background:#fff;color:var(--accent);padding:8px 12px;border-radius:9px;font-weight:700;cursor:pointer">새로고침</button></div>
 </div>
-<div class="analysis-grid">
+<div class="small" style="display:flex;flex-wrap:wrap;gap:14px;margin:0 0 10px"><span><span style="display:inline-block;width:11px;height:11px;background:#2563eb;border-radius:3px;margin-right:5px"></span>확정 배당</span><span><span style="display:inline-block;width:11px;height:11px;background:#93c5fd;border-radius:3px;margin-right:5px"></span>예상·지급 예정 (지급일 기준)</span></div><div class="analysis-grid">
  <div class="card"><h2 id="monthlyTitle">월별 배당금</h2><div id="monthly"></div><div id="yearTotal" style="margin-top:18px;font-size:20px;font-weight:750;text-align:right"></div></div>
  <div class="card"><h2 id="allMonthlyTitle">전체 계좌 월별 배당금</h2><div id="allMonthly"></div><div id="allYearTotal" style="margin-top:18px;font-size:20px;font-weight:750;text-align:right"></div></div>
 </div>
@@ -22,19 +22,19 @@
 <div class="card" style="margin-top:14px"><h2 class="section-title">연도별 배당금 변화</h2><div id="yearlyDividend"></div></div>
 <div class="card" style="margin-top:14px"><h2 class="section-title">종목별 배당수익률 순위</h2><div id="productRank"></div></div>
 <div class="insight-grid">
-<div class="card"><h2 class="section-title">확정 분배금 · 지급 예정</h2><div class="small">서버에 저장된 미래 지급분입니다. 공지의 미확정 예상액은 투자관리 페이지에서 조회해 주세요.</div><div id="scheduledRows"></div><div id="scheduledTotal" style="margin-top:12px;text-align:right;font-size:20px;font-weight:750;color:var(--accent)"></div></div>
- <div class="card"><h2 class="section-title">월별 예상 배당금</h2><div class="small">최근 확정 분배금 단가 × 현재 보유수량 (월 1회 지급 가정). 선택 연도와 관계없이 현재 보유 기준입니다.</div><div id="forecastMonthly" style="margin-top:12px"></div><div id="forecastAnnual" style="margin-top:16px;font-size:19px;font-weight:750;text-align:right"></div></div>
+<div class="card"><h2 class="section-title">예상 분배금 · 지급 예정</h2><div class="small">선택 계좌와 연도의 공식 공지 및 지급 예정분입니다. 확정 배당과 중복 합산하지 않습니다. 지급일 미확인 자료는 월별 합계에서 제외합니다.</div><div id="scheduledRows"></div><div id="scheduledTotal" style="margin-top:12px;text-align:right;font-size:20px;font-weight:750;color:var(--accent)"></div></div>
+ <div class="card"><h2 class="section-title">월별 예상 배당금</h2><div class="small">최근 확정 또는 최신 공식 공지 분배금 단가 × 현재 보유수량 (월 1회 지급 가정). 실제 지급 예정액과 별도의 추정치입니다.</div><div id="forecastMonthly" style="margin-top:12px"></div><div id="forecastAnnual" style="margin-top:16px;font-size:19px;font-weight:750;text-align:right"></div></div>
  <div class="card"><h2 class="section-title">종목별 배당 기여도</h2><div id="contribution"></div></div>
  <div class="card"><h2 class="section-title">투자금 대비 누적 배당 회수율</h2><div id="recovery"></div></div>
  <div class="card"><h2 class="section-title">내 평단가 기준 배당수익률 (YOC)</h2><div id="yoc"></div></div>
  <div class="card"><h2 class="section-title">배당 성장·감소 추세</h2><div class="small">종목별 최근 2회 배당단가를 비교합니다.</div><div id="trend" style="margin-top:10px"></div></div>
  <div class="card"><h2 class="section-title">추가매수 우선순위</h2><div class="small">YOC, 최근 배당 추세, 현재 투자비중을 조합한 참고 점수입니다.</div><div id="buyPriority" style="margin-top:10px"></div></div>
 </div>
-</main><script src="/portfolio-data-v1.js"></script><script>
+</main><script src="/portfolio-data-v1.js"></script><script src="/dividend-estimates-v1.js"></script><script>
 
 const fmt=n=>new Intl.NumberFormat('ko-KR',{maximumFractionDigits:0}).format(Math.round(Number(n)||0));
 let DIVS=[],STATE={};
-let TRADES=[],USER_DIVS=[],SCHEDULED=[],loaded=false,loading=false;
+let TRADES=[],USER_DIVS=[],SCHEDULED=[],PENDING=[],loaded=false,loading=false;
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
 const todayKST=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 function normalizedDividend(account,r){
@@ -52,6 +52,7 @@ function applyState(st){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d.payDate||'')))continue;
   (d.payDate>today?SCHEDULED:DIVS).push(d);
  }
+ PENDING=DividendEstimates.pending(st.dividendEstimates,DIVS.concat(SCHEDULED),today,prevTradingDay);
 }
 async function login(){try{const p=document.getElementById('pw').value;const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:p})});if(!r.ok){document.getElementById('err').textContent='비밀번호를 확인해 주세요.';return}document.getElementById('pw').value='';document.getElementById('err').textContent='';await load()}catch(e){document.getElementById('err').textContent='로그인 연결에 실패했습니다. 다시 시도해 주세요.'}}
 async function load(){
@@ -68,16 +69,43 @@ async function load(){
  }catch(e){status.textContent=loaded?'서버 갱신 실패 · 마지막 조회 결과 표시 중':'서버 연결 실패 · 새로고침해 주세요';if(!loaded){document.getElementById('auth').classList.add('hidden')}}
  finally{loading=false;button.disabled=false}
 }
-function setupYears(){const ys=[...new Set(DIVS.map(d=>String(d.payDate||'').slice(0,4)).filter(y=>/^20\d\d$/.test(y)))].sort((a,b)=>b-a);const now=todayKST().slice(0,4);if(!ys.includes(now))ys.unshift(now);const sel=document.getElementById('yearSel');const selected=sel.value;sel.innerHTML=ys.map(y=>'<option value="'+y+'">'+y+'년</option>').join('');sel.value=ys.includes(selected)?selected:now}
+function setupYears(){const ys=[...new Set(DIVS.concat(PENDING).map(d=>String(d.payDate||'').slice(0,4)).filter(y=>/^20\d\d$/.test(y)))].sort((a,b)=>b-a);const now=todayKST().slice(0,4);if(!ys.includes(now))ys.unshift(now);const sel=document.getElementById('yearSel');const selected=sel.value;sel.innerHTML=ys.map(y=>'<option value="'+y+'">'+y+'년</option>').join('');sel.value=ys.includes(selected)?selected:now}
 function dval(d){const amount=d.amount??d['총 배당금액']??d['실 배당금액']??d['세후배당금액'];return amount!=null&&Number.isFinite(Number(amount))?Number(amount):(Number(d.unit)||0)*(Number(d.qty)||0)}
-function renderMonthly(){const a=document.getElementById('accountSel').value,y=document.getElementById('yearSel').value;const vals=Array(12).fill(0),all=Array(12).fill(0);for(const d of DIVS){const dt=String(d.payDate||'');if(dt.slice(0,4)!==y)continue;const m=Number(dt.slice(5,7));if(m<1||m>12)continue;const v=dval(d);all[m-1]+=v;if(d.account===a)vals[m-1]+=v}renderBars('monthly',vals);renderBars('allMonthly',all);document.getElementById('monthlyTitle').textContent=a+' · '+y+'년 월별 배당금';document.getElementById('allMonthlyTitle').textContent=y+'년 전체 계좌 월별 배당금';document.getElementById('yearTotal').textContent='연간 배당금 총액 '+fmt(vals.reduce((t,v)=>t+v,0))+'원';document.getElementById('allYearTotal').textContent='전체 계좌 연간 배당금 총액 '+fmt(all.reduce((t,v)=>t+v,0))+'원';renderYearlyDividend(a);renderExtra(a,y,vals);renderInsights(a,y);renderScheduled(a)}function sumDiv(account,year){return DIVS.reduce((t,d)=>t+((!account||d.account===account)&&String(d.payDate||'').slice(0,4)===String(year)?dval(d):0),0)}
+function renderMonthly(){
+ const a=document.getElementById('accountSel').value,y=document.getElementById('yearSel').value;
+ const vals=Array(12).fill(0),all=Array(12).fill(0);
+ for(const d of DIVS){const dt=String(d.payDate||'');if(dt.slice(0,4)!==y)continue;const m=Number(dt.slice(5,7));if(m<1||m>12)continue;const v=dval(d);all[m-1]+=v;if(d.account===a)vals[m-1]+=v}
+ const expected=DividendEstimates.totals(PENDING,y,a),expectedAll=DividendEstimates.totals(PENDING,y);
+ renderMonthlyBars('monthly',vals,expected.values);renderMonthlyBars('allMonthly',all,expectedAll.values);
+ document.getElementById('monthlyTitle').textContent=a+' · '+y+'년 월별 배당금';
+ document.getElementById('allMonthlyTitle').textContent=y+'년 전체 계좌 월별 배당금';
+ renderYearTotal('yearTotal',vals,expected);renderYearTotal('allYearTotal',all,expectedAll);
+ renderYearlyDividend(a);renderExtra(a,y,vals);renderInsights(a,y);renderScheduled(a,y);
+}
+function renderYearTotal(id,paid,expected){
+ const confirmed=paid.reduce((a,b)=>a+b,0),pending=expected.values.reduce((a,b)=>a+b,0);
+ document.getElementById(id).innerHTML='<div>확정 배당 '+fmt(confirmed)+'원</div><div style="font-size:16px;color:#2563eb;margin-top:5px">예상·지급 예정 '+fmt(pending)+'원</div><div style="font-size:14px;margin-top:5px">합계 '+fmt(confirmed+pending)+'원</div>'+(expected.unknown?'<div class="small">일정 또는 금액 미확인 '+expected.unknown+'건 별도</div>':'');
+}
+function renderMonthlyBars(id,paid,pending){
+ const max=Math.max(1,...paid.map((v,i)=>v+pending[i]));
+ document.getElementById(id).innerHTML=paid.map((v,i)=>{
+  const e=pending[i],p=v/max*100,q=e/max*100;
+  return '<div class="barrow"><div>'+(i+1)+'월</div><div class="bar" style="display:flex"><i style="width:'+p+'%;flex-shrink:0;border-radius:0;background:#2563eb"></i><i style="width:'+q+'%;flex-shrink:0;border-radius:0;background:#93c5fd"></i></div><div class="num">'+fmt(v)+'원'+(e?'<div style="color:#2563eb;font-size:12px">예정 '+fmt(e)+'원</div>':'')+'</div></div>';
+ }).join('');
+}
+function sumDiv(account,year){return DIVS.reduce((t,d)=>t+((!account||d.account===account)&&String(d.payDate||'').slice(0,4)===String(year)?dval(d):0),0)}
 function renderExtra(a,y,vals){const total=vals.reduce((t,v)=>t+v,0),yi=Number(y),prev=sumDiv(a,yi-1);const now=new Date(),currentYear=Number(todayKST().slice(0,4)),currentMonth=Number(todayKST().slice(5,7)),elapsedMonths=Number(y)<currentYear?12:Number(y)===currentYear?currentMonth:0;document.getElementById('avgDiv').textContent=elapsedMonths?fmt(vals.slice(0,elapsedMonths).reduce((t,v)=>t+v,0)/elapsedMonths)+'원':'-';const caps=Object.assign({'연금저축':18000000,'연금저축2':27000000,'irp':9000000,'퇴직연금':20112771},STATE.capital||{}),cap=Number(caps[a])||0;document.getElementById('yieldDiv').textContent=(cap?total/cap*100:0).toFixed(2)+'%';const g=prev?(total-prev)/prev*100:null,ge=document.getElementById('growthDiv');ge.textContent=g===null?'-':(g>=0?'+':'')+g.toFixed(1)+'%';ge.className='v '+(g===null?'':g>=0?'positive':'negative');const pm={};for(const d of DIVS){if(d.account===a&&String(d.payDate||'').slice(0,4)===String(y)){const p=d.product||'미지정';pm[p]=(pm[p]||0)+dval(d)}}const hm={};for(const h of calculatedHoldings(a))hm[h['상품명']]=Number(h['매수금액'])||0;document.getElementById('productRank').innerHTML=Object.entries(pm).map(x=>{const monthly={};for(const d of DIVS){if(d.account!==a||d.product!==x[0]||String(d.payDate||'').slice(0,4)!==String(y))continue;const m=String(d.payDate||'').slice(5,7),yr=Number(d.yieldRate)||(Number(d.avgPrice)?Number(d.unit)/Number(d.avgPrice):0);if(yr>0)monthly[m]=(monthly[m]||[]).concat(yr*100)}const mr=Object.values(monthly).map(v=>v.reduce((t,n)=>t+n,0)/v.length),avgMonthly=mr.length?mr.reduce((t,n)=>t+n,0)/mr.length:0;return {p:x[0],div:x[1],cost:hm[x[0]]||0,rate:avgMonthly*12}}).sort((x,z)=>z.rate-x.rate).map((x,i)=>'<div class="rankrow" style="grid-template-columns:1fr 230px"><span>'+(i+1)+'. '+esc(x.p)+'</span><b class="num">'+fmt(x.div)+'원 · '+x.rate.toFixed(2)+'%</b></div>').join('')||'<div class="label">배당 내역이 없습니다.</div>'}
 
 function renderInsights(a,y){
  const rows=DIVS.filter(d=>d.account===a), hs=calculatedHoldings(a).filter(h=>Number(h['수량'])>0), hmap={}; hs.forEach(h=>hmap[h['상품명']]={qty:Number(h['수량'])||0,cost:Number(h['매수금액'])||0,avg:Number(h['평단가'])||0});
  const products=[...new Set([...rows.map(d=>d.product),...hs.map(h=>h['상품명'])].filter(Boolean))];
  const latest={}; products.forEach(p=>{const rr=rows.filter(d=>d.product===p).sort((x,z)=>String(x.payDate||'').localeCompare(String(z.payDate||'')));latest[p]=rr[rr.length-1]});
- const est=products.map(p=>{const h=hmap[p]||{},d=latest[p]||{},unit=Number(d.unit)||0,qty=h.qty||0;return {p,v:unit*qty,unit,qty}}).filter(x=>x.v>0).sort((x,z)=>z.v-x.v);
+ const forecastLatest={...latest};
+ for(const d of PENDING.filter(d=>d.account===a&&d.payDate&&Number(d.unit)>0)){
+  const p=products.find(name=>holdingNameKey(name)===holdingNameKey(d.product));
+  if(p&&(!forecastLatest[p]||d.payDate>String(forecastLatest[p].payDate||'')))forecastLatest[p]=d;
+ }
+ const est=products.map(p=>{const h=hmap[p]||{},d=forecastLatest[p]||{},unit=Number(d.unit)||0,qty=h.qty||0;return {p,v:unit*qty,unit,qty}}).filter(x=>x.v>0).sort((x,z)=>z.v-x.v);
  const estTotal=est.reduce((t,x)=>t+x.v,0); document.getElementById('forecastDiv').textContent=fmt(estTotal*12)+'원'; renderBars('forecastMonthly',Array(12).fill(estTotal)); document.getElementById('forecastAnnual').textContent='예상 연간 총배당 '+fmt(estTotal*12)+'원 · 월평균 '+fmt(estTotal)+'원';
  const yrRows=rows.filter(d=>String(d.payDate||'').slice(0,4)===String(y)), yrTotal=yrRows.reduce((t,d)=>t+dval(d),0), byp={}; yrRows.forEach(d=>byp[d.product]=(byp[d.product]||0)+dval(d));
  document.getElementById('contribution').innerHTML=Object.entries(byp).sort((x,z)=>z[1]-x[1]).map(([p,v],i)=>'<div class="rankrow" style="grid-template-columns:1fr 150px"><span>'+(i+1)+'. '+esc(p)+'</span><b class="num">'+(yrTotal?v/yrTotal*100:0).toFixed(1)+'% · '+fmt(v)+'원</b></div>').join('')||'<div class="label">배당 내역이 없습니다.</div>';
@@ -94,10 +122,11 @@ function renderInsights(a,y){
 
 function renderYearlyDividend(a){const ys=[...new Set(DIVS.map(d=>String(d.payDate||'').slice(0,4)).filter(y=>/^20\d\d$/.test(y)))].sort();const vals=ys.map(y=>sumDiv(a,y));const max=Math.max(...vals,1);document.getElementById('yearlyDividend').innerHTML=ys.map((y,i)=>'<div class="barrow"><div>'+y+'년</div><div class="bar"><i style="width:'+(vals[i]?Math.max(1,vals[i]/max*100):0)+'%"></i></div><div class="num">'+fmt(vals[i])+'원</div></div>').join('')||'<div class="label">배당 내역이 없습니다.</div>'}
 function renderBars(id,vals){const max=Math.max(...vals,1);document.getElementById(id).innerHTML=vals.map((v,i)=>'<div class="barrow"><div>'+(i+1)+'월</div><div class="bar"><i style="width:'+(v?Math.max(1,v/max*100):0)+'%"></i></div><div class="num">'+fmt(v)+'원</div></div>').join('')}
-function renderScheduled(a){
- const rows=SCHEDULED.filter(d=>d.account===a).sort((x,y)=>x.payDate.localeCompare(y.payDate)||x.product.localeCompare(y.product));
- document.getElementById('scheduledRows').innerHTML=rows.map(d=>'<div class="rankrow" style="grid-template-columns:1fr 150px"><span>'+esc(d.product)+'<br><small class="small">기준일 '+esc(d.recordDate||'미확인')+' · 지급일 '+esc(d.payDate)+' · '+fmt(d.unit)+'원 × '+fmt(d.qty)+'주</small></span><b class="num">'+fmt(dval(d))+'원</b></div>').join('')||'<div class="label" style="margin-top:12px">저장된 지급 예정 분배금이 없습니다.</div>';
- document.getElementById('scheduledTotal').textContent='합계 '+fmt(rows.reduce((t,d)=>t+dval(d),0))+'원';
+function renderScheduled(a,y){
+ const rows=PENDING.filter(d=>d.account===a&&(!d.payDate||d.payDate.slice(0,4)===y));
+ document.getElementById('scheduledRows').innerHTML=rows.map(d=>'<div class="rankrow" style="grid-template-columns:1fr 150px"><span>'+esc(d.product)+' <span class="pill">'+(d.payDate&&d.payDate<=todayKST()?'지급 확인 대기':d.status==='estimated'?'예상':'지급 예정')+'</span><br><small class="small">기준일 '+esc(d.recordDate||'미확인')+' · 지급일 '+esc(d.payDate||'미확인')+' · '+fmt(d.unit)+'원 × '+(d.qty===null?'미확인':fmt(d.qty)+'주')+'</small></span><b class="num">'+(Number.isFinite(d.amount)?fmt(d.amount)+'원':'미확인')+'</b></div>').join('')||'<div class="label" style="margin-top:12px">저장된 예상·지급 예정 분배금이 없습니다. 투자관리에서 배당 자동조회를 실행해 주세요.</div>';
+ const known=rows.filter(d=>d.payDate&&Number.isFinite(d.amount));
+ document.getElementById('scheduledTotal').textContent='합계 '+fmt(known.reduce((t,d)=>t+d.amount,0))+'원'+(rows.length>known.length?' · 미확인 '+(rows.length-known.length)+'건':'');
 }
 document.getElementById('accountSel').addEventListener('change',()=>{if(loaded)renderMonthly()});
 document.getElementById('yearSel').addEventListener('change',()=>{if(loaded)renderMonthly()});

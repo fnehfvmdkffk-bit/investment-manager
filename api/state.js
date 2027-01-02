@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import '../dividend-estimates-v1.js';
+const {normalize:normalizeEstimate,merge:mergeEstimates}=globalThis.DividendEstimates;
 import { authenticated } from '../lib/state-auth.js';
 import { mergeById, readState, tradeFingerprint, updateState } from '../lib/server-state.js';
 
@@ -10,6 +12,18 @@ export default async function handler(req, res) {
   res.setHeader('Set-Cookie', `im_session=${session}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=7776000`);
   try {
     if (req.method === 'GET') return res.status(200).json((await readState()).data);
+    if (req.method === 'PATCH') {
+      const incoming = req.body?.dividendEstimates;
+      if (!Array.isArray(incoming) || incoming.length > 500) return res.status(400).json({error:'invalid_estimates'});
+      const rows = incoming.map(normalizeEstimate);
+      if (rows.some(row=>!row||Date.parse(row.checkedAt)>Date.now()+300000)) return res.status(400).json({error:'invalid_estimates'});
+      const result = await updateState(data => {
+        const prior = Array.isArray(data.dividendEstimates)?data.dividendEstimates:[];
+        const merged = mergeEstimates(prior,rows);
+        return {changed:JSON.stringify(prior)!==JSON.stringify(merged),data:{...data,dividendEstimates:merged}};
+      });
+      return res.status(200).json({ok:true,dividendEstimates:result.data.dividendEstimates||[]});
+    }
     if (req.method !== 'PUT') return res.status(405).json({ error: 'method_not_allowed' });
     const body = req.body || {};
     if (!Array.isArray(body.trades) || !Array.isArray(body.dividends) ||

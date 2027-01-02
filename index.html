@@ -15,7 +15,7 @@
 <div class="refresh-actions"><button class="primary" onclick="refreshAllPrices()">현재가격 자동조회</button><button class="primary" id="dividendRefreshButton" onclick="manualDividendRefresh()">배당 자동조회</button><span id="priceUpdateNote" class="note"></span></div><div id="dividendFailureDetail" class="note" hidden style="white-space:pre-line;color:#b42318;margin:8px 0"></div>
 <section class="card section" id="dividendEstimates" hidden>
 <div class="estimate-heading"><h2>예상 분배금 · 지급 예정</h2><strong id="dividendEstimateTotal" class="estimate-total"></strong></div>
-<p class="note">운용사 공지 기준이며, 확정 배당 합계에는 포함되지 않습니다.</p>
+<p class="note">운용사 공지 기준이며, 확정 배당 합계에는 포함되지 않습니다. 분석 페이지에도 지급월 기준으로 연동됩니다.</p><div id="estimateSyncStatus" class="note" role="status"></div>
 <div id="dividendEstimateRows"></div>
 </section>
 <section class="card section"><details><summary style="cursor:pointer;font-weight:700;font-size:18px;padding:2px 0">현재 보유종목 펼치기</summary><div id="holdings"></div></details></section>
@@ -52,7 +52,8 @@
 </div>
 </div></details></section>
 <section class="card section"><details><summary style="cursor:pointer;font-weight:700;font-size:18px;padding:2px 0">배당내역 펼치기</summary><div style="margin-top:14px"><input id="search" class="search" placeholder="상품명 검색"><div id="dividends"></div></div></details></section></main>
-<script src="/portfolio-data-v1.js"></script><script>let current=names[0];
+<script src="/portfolio-data-v1.js"></script><script src="/dividend-estimates-v1.js"></script><script>let current=names[0];
+let SAVED_ESTIMATES=[];
 const STORE_KEY='investment_trades_v2';let TRADES=[];try{TRADES=JSON.parse(localStorage.getItem(STORE_KEY)||'[]')}catch(e){TRADES=[]};const DIV_STORE_KEY='investment_dividends_v1';let USER_DIVS=[];try{USER_DIVS=JSON.parse(localStorage.getItem(DIV_STORE_KEY)||'[]')}catch(e){USER_DIVS=[]};const PRICE_STORE_KEY='investment_prices_v1';let PRICES={};try{PRICES=JSON.parse(localStorage.getItem(PRICE_STORE_KEY)||'{}')}catch(e){PRICES={}};const CAPITAL_STORE_KEY='investment_capital_v1';const DEFAULT_CAPITAL={'연금저축':18000000,'연금저축2':27000000,'irp':9000000,'퇴직연금':20112771};let CAPITAL={...DEFAULT_CAPITAL};try{CAPITAL={...DEFAULT_CAPITAL,...JSON.parse(localStorage.getItem(CAPITAL_STORE_KEY)||'{}')}}catch(e){}
 const fmt=v=>typeof v==='number'?new Intl.NumberFormat('ko-KR',{maximumFractionDigits:2}).format(v):(v??'');
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -292,13 +293,10 @@ async function refreshAllDividends(rebuild=false){
     const d=result.data;
     if(d.cacheReason==='official_source_temporarily_unavailable')cachedItems.push(a+' · '+h['상품명']+' (이전 공식 자료 검증: '+new Date(d.verifiedAt||d.checkedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})+')');
     for(const x of (d.estimates||[])){
+     if(x.officialVerified!==true&&d.officialVerified!==true)continue;
      const qty=x.recordDate?dividendEntitlementState(a,product,x.recordDate).qty:null;
-     estimateRows.push({
-      '계좌':a,'상품명':product,'상태':x.status==='estimated'?'예상':'지급 예정',
-      '기준일':x.recordDate||'미확인','지급일':x.payDate||'미확인',
-      '좌당 분배금(원)':x.unit,'예상 배당수량':qty??'미확인',
-      '예상 배당금(원)':qty===null?'미확인':qty*x.unit
-     });
+     const row=DividendEstimates.normalize({account:a,product,code:String(d.code||'').toUpperCase(),status:x.status==='estimated'?'estimated':'scheduled',recordDate:x.recordDate||'',payDate:x.payDate||'',unit:Number(x.unit),qty,sourceUrl:x.sourceUrl||'',checkedAt:d.verifiedAt||d.checkedAt||new Date().toISOString()});
+     if(row)estimateRows.push(row);
     }
     if(d.records?.some(x=>x.status==='dates_pending')){failed++;failedItems.push(a+' · '+h['상품명']+' (공식 분배금 확인 · 기준일/지급일 대조 필요)')}
     for(const x of (Array.isArray(d.records)?d.records:[])){
@@ -328,24 +326,40 @@ async function refreshAllDividends(rebuild=false){
  }
  // Existing saved records are preserved; event matching above prevents new duplicates.
  if(added||updated){localStorage.setItem(DIV_STORE_KEY,JSON.stringify(USER_DIVS));await saveServerState()}
+ if(estimateRows.length){
+  SAVED_ESTIMATES=DividendEstimates.merge(SAVED_ESTIMATES,estimateRows);
+  renderPendingEstimates();
+  await saveDividendEstimates(estimateRows);
+ }
  render();
  const st=document.getElementById('syncStatus');
  st.textContent=(added?'신규 배당 '+added+'건 자동 추가':'신규 배당 없음')+(updated?' · 배당정보 갱신 '+updated+'건':'')+(failed?' · 조회 실패 '+failed+'종목':'')+(cachedItems.length?' · 최신 공식 조회 지연 '+cachedItems.length+'건':'');
  if(localStorage.getItem(PENDING_SYNC_KEY))st.textContent+=' · 동기화 실패 · 눌러서 재시도';
  st.classList.remove('auth-hidden');setTimeout(()=>{if(!localStorage.getItem(PENDING_SYNC_KEY))st.classList.add('auth-hidden')},5000);
  const detail=document.getElementById('dividendFailureDetail');if(detail){const sections=[];if(failedItems.length)sections.push('배당 조회 실패 내역 ('+failedItems.length+'건)\n'+failedItems.map((x,i)=>(i+1)+'. '+x).join('\n'));if(cachedItems.length)sections.push('최신 공식 조회 지연 · 이전 검증자료 사용 ('+cachedItems.length+'건)\n'+cachedItems.join('\n'));detail.hidden=!sections.length;detail.textContent=sections.join('\n\n');detail.style.color=failedItems.length?'#b42318':'#475569';}
- const estimates=document.getElementById('dividendEstimates');
- if(estimates){
-  estimates.hidden=!estimateRows.length;
-  if(estimateRows.length){
-   estimateRows.sort((a,b)=>String(a['기준일']).localeCompare(String(b['기준일'])));
-   document.getElementById('dividendEstimateRows').innerHTML=dividendTable(estimateRows,Object.keys(estimateRows[0]));
-   document.getElementById('dividendEstimateTotal').textContent=fmt(estimateRows.reduce((sum,row)=>sum+(typeof row['예상 배당금(원)']==='number'?row['예상 배당금(원)']:0),0))+'원';
-  }
- }
  return {added,updated,checked,failed,failedItems};
 }
-function render(){updateSummary();tabs();updateProductSelect();updateDividendProductSelect();syncCodeInputs();document.getElementById('holdings').innerHTML=holdingsTable();renderHistory();renderDividendInputHistory();renderDivs()}
+async function saveDividendEstimates(rows){
+ const status=document.getElementById('estimateSyncStatus');status.textContent='예상 분배금 서버 저장 중…';
+ try{
+  const r=await fetch('/api/state',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({dividendEstimates:rows})});
+  if(!r.ok)throw Error('estimate_save_failed');
+  const data=await r.json();
+  if(!data.ok||!Array.isArray(data.dividendEstimates))throw Error('estimate_save_invalid');
+  SAVED_ESTIMATES=DividendEstimates.merge(SAVED_ESTIMATES,data.dividendEstimates);
+  status.textContent='분석 페이지 연동 완료';
+ }catch(e){status.textContent='예상 분배금 서버 저장 실패 · 배당 자동조회를 다시 눌러 주세요.'}
+}
+function renderPendingEstimates(){
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const confirmed=names.flatMap(account=>allDividendRows(account,true).map(r=>({account,product:r['상품명'],code:holdingStockCode(r['상품명'])==='-'?'':holdingStockCode(r['상품명']),recordDate:r['기준일']||'',payDate:r['지급일']||'',unit:Number(r['배당단가'])||0,qty:Number(r['배당수량'])||0,amount:Number(r['실 배당금액']??r['총 배당금액']??r['세후배당금액'])||0})));
+ const pending=DividendEstimates.pending(SAVED_ESTIMATES,confirmed,today,prevTradingDay);
+ const rows=pending.map(r=>({'계좌':r.account,'상품명':r.product,'상태':r.payDate&&r.payDate<=today?'지급 확인 대기':r.status==='estimated'?'예상':'지급 예정','기준일':r.recordDate||'미확인','지급일':r.payDate||'미확인','좌당 분배금(원)':r.unit,'예상 배당수량':r.qty??'미확인','예상 배당금(원)':r.amount??'미확인'}));
+ document.getElementById('dividendEstimates').hidden=!rows.length;
+ document.getElementById('dividendEstimateRows').innerHTML=rows.length?dividendTable(rows,Object.keys(rows[0])):'';
+ document.getElementById('dividendEstimateTotal').textContent=fmt(pending.reduce((sum,r)=>sum+(Number.isFinite(r.amount)?r.amount:0),0))+'원';
+}
+function render(){updateSummary();tabs();updateProductSelect();updateDividendProductSelect();syncCodeInputs();document.getElementById('holdings').innerHTML=holdingsTable();renderHistory();renderDividendInputHistory();renderDivs();renderPendingEstimates()}
 function dividendTable(rows,cols){if(!rows.length)return '<div class="empty">표시할 데이터가 없습니다.</div>';const wonCols=new Set(['배당단가','총 배당금액','실 배당금액','세후배당금액','평단가']);const f=(v,c)=>typeof v==='number'&&wonCols.has(c)?new Intl.NumberFormat('ko-KR',{maximumFractionDigits:0}).format(Math.round(v)):fmt(v);return '<div class="tablebox"><table><thead><tr>'+cols.map(c=>`<th>${esc(c)}</th>`).join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(c=>`<td class="${typeof r[c]==='number'?'num':''}">${esc(f(r[c],c))}</td>`).join('')+'</tr>').join('')+'</tbody></table></div>'}
 function renderDivs(){const q=document.getElementById('search').value.trim().toLowerCase();let rows=allDividendRows(current).filter(r=>!q||String(r['상품명']||'').toLowerCase().includes(q));let preferred=['상품명','기준일','지급일','배당단가','배당수량','총 배당금액','실 배당금액','환율','세전배당금액($)','세후배당금액($)','세후배당금액','평단가'];let cols=preferred.filter(c=>rows.some(r=>r[c]!=null));document.getElementById('dividends').innerHTML=dividendTable(rows,cols)}
 function selectTab(n){current=n;render()}document.getElementById('search').addEventListener('input',renderDivs);document.getElementById('tradeDate').value=new Date().toISOString().slice(0,10);
@@ -394,6 +408,7 @@ async function loginApp(){
 document.getElementById('loginPassword').addEventListener('keydown',e=>{if(e.key==='Enter')loginApp()});
 async function loadServerState(){
   try{const r=await fetch('/api/state',{cache:'no-store'});if(r.status===401){showLogin();return}if(!r.ok)throw new Error('load failed');const data=await r.json();
+    SAVED_ESTIMATES=DividendEstimates.merge([],data.dividendEstimates);
     const serverTrades=Array.isArray(data.trades)?data.trades:[],serverDivs=Array.isArray(data.dividends)?data.dividends:[],serverPrices=data.prices&&typeof data.prices==='object'?data.prices:{},serverCapital=data.capital&&typeof data.capital==='object'?data.capital:null,serverCodes=data.codes&&typeof data.codes==='object'?data.codes:{};
     const localTrades=TRADES,localDivs=USER_DIVS;
     let pendingSync=null;try{pendingSync=JSON.parse(localStorage.getItem(PENDING_SYNC_KEY)||'null')}catch(e){}
