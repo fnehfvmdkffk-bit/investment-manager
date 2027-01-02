@@ -3,7 +3,7 @@ import {krxRise,validRecords} from '../lib/dividend-sources.js';
 import older from '../lib/verified-official-responses.js';
 import current from '../lib/verified-rise-krx.js';
 
-const codes=['0138T0','490600','490590','491620'];
+const codes=['0138T0','490600','490590','491620','494420'];
 const entries={...current};
 let changed=false,successful=0;
 for(const code of codes){
@@ -14,7 +14,7 @@ for(const code of codes){
   const compact=rows=>rows.map(({recordDate,payDate,unit,sourceUrl})=>({recordDate,payDate,unit,sourceUrl}));
   successful++;
   if(JSON.stringify(compact(records))===JSON.stringify(compact(previous?.records||[])))continue;
-  entries[code]={brand:'RISE',code,source:'KRX KIND official ETF distribution disclosures',officialVerified:true,
+  entries[code]={brand:code==='494420'?'PLUS':'RISE',code,source:'KRX KIND official ETF distribution disclosures',officialVerified:true,
    verifiedAt:new Date().toISOString(),records};
   changed=true;
   console.log(code,records[0].recordDate,records[0].unit);

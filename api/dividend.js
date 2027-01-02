@@ -2,7 +2,7 @@ import {resolveCode} from '../lib/etf-codes.js';
 import {providers,calendar,validRecords} from '../lib/dividend-sources.js';
 import {readOfficialCache,writeOfficialCache} from '../lib/source-cache.js';
 // Leave enough time to return verified history before the browser aborts.
-async function lookupRiseWithDeadline(lookup, timeoutMs){
+async function lookupWithDeadline(lookup, timeoutMs){
  let timer;
  try{
   return await Promise.race([
@@ -24,7 +24,7 @@ export default async function handler(req,res){
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const respond=result=>{
    const records=result.records||[];
-   const estimates=result.estimates||[];
+   const estimates=(result.estimates||[]).filter(e=>!records.some(r=>e.recordDate&&e.recordDate===r.recordDate||e.payDate&&e.payDate===r.payDate));
    const upcoming=records.filter(row=>row.officialVerified&&row.payDate>today);
    const scheduled=upcoming.filter(row=>!estimates.some(estimate=>estimate.recordDate===row.recordDate));
    return res.status(200).json({
@@ -34,19 +34,22 @@ export default async function handler(req,res){
    });
   };
   const cached=await readOfficialCache(brand,code);
-  if(cached&&cached.cacheAgeMs<15*60000&&!['TIGER','RISE'].includes(brand))return respond({...cached,checkedAt:cached.verifiedAt,cacheReason:'recently_verified'});
+  if(cached&&cached.cacheAgeMs<15*60000&&!['TIGER','RISE','PLUS'].includes(brand))return respond({...cached,checkedAt:cached.verifiedAt,cacheReason:'recently_verified'});
   let officialError='';
   if(brand&&providers[brand]){
    try{
     const lookup=()=>providers[brand](code);
-    const result=await (brand==='RISE'
-     ? lookupRiseWithDeadline(lookup,40000)
+    const result=await (['RISE','PLUS'].includes(brand)
+     ? lookupWithDeadline(lookup,45000)
      : lookup());
     if(result.records.length||result.estimates?.length){
      const checkedAt=new Date().toISOString();
      // The notice listing covers recent announcements, not the entire history.
      // A new verified notice must not remove earlier verified payments.
      const records=result.records.length?validRecords([...result.records,...(cached?.records||[])]):cached?.records||[];
+     if(['PLUS','RISE'].includes(brand)&&cached&&(!result.records.length||result.records[0].recordDate<cached.records[0].recordDate)){
+      return respond({...result,records,checkedAt,historyVerifiedAt:cached.verifiedAt,historyFromCache:true});
+     }
      if(result.records.length)await writeOfficialCache(brand,code,{...result,records},checkedAt);
      return respond({...result,records,checkedAt});
     }
@@ -54,6 +57,7 @@ export default async function handler(req,res){
    }catch(e){officialError=String(e.message||'official_source_unavailable')}
   }
   if(cached)return respond({...cached,checkedAt:cached.verifiedAt,cacheReason:'official_source_temporarily_unavailable',officialError,message:'원본 재조회 지연 · 검증된 공식 공지 자료 사용'});
+  if(['PLUS','RISE'].includes(brand))return res.status(502).json({error:'source_unavailable',code,officialError,message:'운용사 공지 및 거래소 분배금 공시 확인 지연'});
   // Preserve the existing third-party fallback and identify its provenance explicitly.
   try{
    const result=await calendar(code);
