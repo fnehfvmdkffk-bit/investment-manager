@@ -28,6 +28,6 @@ try{
  const a=await issuerLookup('0138T0','RISE'),b=await issuerLookup('494420','PLUS');
  assert.equal(a.records[0].unit,88);
  assert.equal(b.records[0].unit,119);assert.equal(b.estimates.length,0);
- assert(a.issuerNotice&&b.issuerNotice);
+ assert(a.issuerNotice&&!b.issuerNotice); // the estimate differs from the filing
 }finally{globalThis.fetch=orig}
 console.log('OK: notice discovery, matching, dates, image, filing and estimate reconciliation');

@@ -19,10 +19,14 @@ await Promise.all(codes.map(async code=>{
    .filter(e=>!records.some(r=>r.recordDate===e.recordDate||r.payDate===e.payDate)).map(clean);
   const latest=[...records,...estimates].sort((a,b)=>b.recordDate.localeCompare(a.recordDate))[0];
   if(!latest)throw Error('empty notice');
-  console.log(code,fresh.source,latest.recordDate,latest.unit);
+  const verifiedLatest=[...fresh.records,...fresh.estimates].some(r=>r.recordDate===latest.recordDate&&r.payDate===latest.payDate&&r.unit===latest.unit);
+  console.log(code,fresh.source,latest.recordDate,latest.unit,'issuer:',fresh.noticeStatus,'latest checked:',verifiedLatest);
   successful++;
-  if(JSON.stringify([records,estimates])===JSON.stringify([(previous?.records||[]).map(clean),previous?.estimates||[]]))return;
-  entries[code]={brand,code,source:fresh.source,officialVerified:true,verifiedAt:new Date().toISOString(),records,estimates};
+  const same=JSON.stringify([records,estimates])===JSON.stringify([(previous?.records||[]).map(clean),previous?.estimates||[]]);
+  // Keep unchanged monthly events available during long gaps between payments.
+  // An older notice must never renew the latest event's verification date.
+  if(!verifiedLatest||same&&previous?.verificationSource&&Date.now()-Date.parse(previous.verifiedAt)<7*86400000)return;
+  entries[code]={brand,code,source:fresh.source,verificationSource:latest.sourceUrl,officialVerified:true,verifiedAt:new Date().toISOString(),records,estimates};
   changed=true;
  }catch(error){console.error(code,String(error.message||error))}
 }));
