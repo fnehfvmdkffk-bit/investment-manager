@@ -1,0 +1,57 @@
+name: ETF issuer notices
+on:
+  schedule:
+    - cron: '27 3,9 * * 1-5'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/issuer-notices.yml'
+      - 'scripts/refresh-rise.mjs'
+      - 'lib/dividend-sources.js'
+      - 'lib/plus-notice-ocr.js'
+concurrency:
+  group: issuer-notices
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node scripts/test-issuer-notices.mjs
+      - run: node scripts/refresh-rise.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-etf-data
+          path: lib/verified-rise-krx.js
+          retention-days: 1
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: collect
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-etf-data
+          path: lib
+      - name: Publish changed issuer records only
+        run: |
+          git diff --quiet -- lib/verified-rise-krx.js && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- lib/verified-rise-krx.js
+          git commit -m "Refresh public PLUS and RISE ETF distribution records"
+          git push origin HEAD:main

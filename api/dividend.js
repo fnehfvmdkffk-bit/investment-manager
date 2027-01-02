@@ -47,10 +47,14 @@ export default async function handler(req,res){
      // The notice listing covers recent announcements, not the entire history.
      // A new verified notice must not remove earlier verified payments.
      const records=result.records.length?validRecords([...result.records,...(cached?.records||[])]):cached?.records||[];
-     if(['PLUS','RISE'].includes(brand)&&cached&&(!result.records.length||result.records[0].recordDate<cached.records[0].recordDate)){
+     if(['PLUS','RISE'].includes(brand)&&cached){
+      const existing=cached.estimates.filter(e=>!records.some(r=>r.recordDate===e.recordDate||r.payDate===e.payDate)&&!result.estimates?.some(r=>r.recordDate===e.recordDate||r.payDate===e.payDate));
+      if(existing.length)result.estimates=[...(result.estimates||[]),...existing];
+      if(existing.length||cached.records.length&&(!result.records.length||result.records[0].recordDate<cached.records[0].recordDate)){
       return respond({...result,records,checkedAt,historyVerifiedAt:cached.verifiedAt,historyFromCache:true});
      }
-     if(result.records.length)await writeOfficialCache(brand,code,{...result,records},checkedAt);
+     }
+     if(result.records.length||result.estimates?.length&&['RISE','PLUS'].includes(brand))await writeOfficialCache(brand,code,{...result,records},checkedAt);
      return respond({...result,records,checkedAt});
     }
     officialError='official_records_empty';
